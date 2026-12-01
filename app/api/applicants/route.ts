@@ -3,12 +3,15 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ApplicantError, createApplicantRecord } from "@/lib/applicants";
 import { validateCv } from "@/lib/cv";
+import { extractCvText } from "@/lib/cv-text";
 import { deleteCv, saveCv } from "@/lib/storage";
 import { requireRecruitment } from "@/lib/tenant";
 import { parseApplicantForm } from "@/lib/validation/applicant";
 
 // Signed-in team members adding a candidate by hand (referral, CV sent by email).
 // The organization comes from the session, never from the form.
+export const maxDuration = 60; // text extraction + the Gemini review run after the response
+
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
 
 export async function POST(request: Request) {
@@ -29,10 +32,12 @@ export async function POST(request: Request) {
 
   // CV is optional here, but if one is attached it gets the same checks.
   let cv: { path: string; type: string } | undefined;
+  let cvText: string | undefined;
   const file = form.get("cv");
   if (file instanceof File && file.size > 0) {
     const check = await validateCv(file);
     if (!check.ok) return fail(check.error, 400);
+    cvText = (await extractCvText(file, check.ext)) || undefined;
     cv = {
       path: await saveCv(`${organizationId}/${randomUUID()}.${check.ext}`, file),
       type: check.contentType,
@@ -43,7 +48,7 @@ export async function POST(request: Request) {
     const applicant = await createApplicantRecord({
       organizationId,
       jobId,
-      input: parsed.data,
+      input: { ...parsed.data, cvText },
       source: "MANUAL",
       changedById: userId,
       requireOpenJob: false,

@@ -133,7 +133,7 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
       <div className="grid gap-6 lg:grid-cols-5">
         <div className="space-y-6 lg:col-span-3">
           <Card
-            title={<span className="flex items-center gap-2">Keyword match <ScorePill score={applicant.aiScore} /></span>}
+            title={<span className="flex items-center gap-2">Match score <ScorePill score={applicant.aiScore} /></span>}
             action={
               <form action={rescreenApplicant.bind(null, applicant.id)}>
                 <SubmitButton pendingLabel="Scoring…" className={ui.btnSmall}>Re-score</SubmitButton>
@@ -145,7 +145,7 @@ export default async function ApplicantPage({ params }: { params: Promise<{ id: 
                 <div className="h-full rounded-full bg-gradient-to-r from-navy-600 to-teal-500" style={{ width: `${applicant.aiScore}%` }} />
               </div>
             )}
-            <p className="text-sm text-navy-700">
+            <p className="whitespace-pre-wrap text-sm text-navy-700">
               {applicant.aiSummary ?? "Not scored yet. Click Re-score to compare this candidate with the job description."}
             </p>
           </Card>

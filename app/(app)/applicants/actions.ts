@@ -2,7 +2,8 @@
 
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
-import { ApplicantError, createApplicantRecord } from "@/lib/applicants";
+import { ApplicantError, createApplicantRecord, runAiScreening } from "@/lib/applicants";
+import { extractStoredCvText } from "@/lib/cv-text";
 import { db } from "@/lib/db";
 import { fillTemplate, sendEmail } from "@/lib/email";
 import { canDeleteApplicants } from "@/lib/permissions";
@@ -110,15 +111,27 @@ export async function saveNotes(applicantId: string, _prev: ActionState, formDat
   return { ok: "Notes saved" };
 }
 
-/** Re-run keyword screening (e.g. after the job description changed). */
+/** Re-score a candidate (e.g. after the job description changed): keyword score first, then the Gemini review. */
 export async function rescreenApplicant(applicantId: string): Promise<void> {
   const { organizationId } = await requireRecruitment();
   const tdb = tenantDb(organizationId);
   const a = await tdb.applicant.findUnique({ where: { id: applicantId }, include: { job: true } });
   if (!a) throw new Error("Not found");
 
+  // Candidates saved before text extraction existed: read their stored CV now.
+  if (!a.cvText && a.cvPath) {
+    const text = await extractStoredCvText(a.cvPath);
+    if (text) {
+      await tdb.applicant.updateMany({ where: { id: a.id }, data: { cvText: text } });
+      a.cvText = text;
+    }
+  }
+
   const { score, summary } = screenApplicant(a.job, a);
   await tdb.applicant.updateMany({ where: { id: a.id }, data: { aiScore: score, aiSummary: summary } });
+
+  // Replaces the keyword result when Gemini works; otherwise the keyword result stays.
+  await runAiScreening(organizationId, a.id);
   revalidateApplicants(a.id);
 }
 

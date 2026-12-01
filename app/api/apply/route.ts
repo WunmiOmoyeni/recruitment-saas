@@ -3,10 +3,14 @@ import { revalidatePath } from "next/cache";
 import { NextResponse } from "next/server";
 import { ApplicantError, createApplicantRecord } from "@/lib/applicants";
 import { validateCv } from "@/lib/cv";
+import { extractCvText } from "@/lib/cv-text";
 import { db } from "@/lib/db";
 import { hasModule } from "@/lib/modules";
 import { deleteCv, saveCv } from "@/lib/storage";
 import { parseApplicantForm } from "@/lib/validation/applicant";
+
+// Text extraction and the Gemini review run after the response, so allow more time.
+export const maxDuration = 60;
 
 // PUBLIC endpoint: anyone on the internet can call it. Validate everything.
 const fail = (error: string, status: number) => NextResponse.json({ error }, { status });
@@ -45,6 +49,9 @@ export async function POST(request: Request) {
     return fail("This company is not accepting applications right now.", 404);
   }
 
+  // Pull the text out of the (already validated) CV so it can be screened.
+  const cvText = await extractCvText(file, cv.ext);
+
   // We choose the storage key. The user's filename is never used in a path.
   const cvPath = await saveCv(`${org.id}/${randomUUID()}.${cv.ext}`, file);
 
@@ -52,7 +59,7 @@ export async function POST(request: Request) {
     await createApplicantRecord({
       organizationId: org.id,
       jobId,
-      input: parsed.data,
+      input: { ...parsed.data, cvText: cvText || undefined },
       source: "APPLICATION_SITE",
       changedById: null,
       requireOpenJob: true,
