@@ -3,7 +3,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getSessionCookie } from "better-auth/cookies";
 
-const PUBLIC_PREFIXES = ["/login", "/signup", "/apply", "/api/auth"];
+const PUBLIC_PREFIXES = ["/login", "/signup", "/apply", "/accept-invitation", "/api/auth"];
 
 export function proxy(request: NextRequest) {
   const { pathname } = request.nextUrl;

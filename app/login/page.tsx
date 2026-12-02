@@ -30,7 +30,9 @@ export default function LoginPage() {
       setBusy(false);
       return;
     }
-    router.push("/dashboard");
+    // Coming from an invitation link? Go back to it so it can be accepted.
+    const invitation = new URLSearchParams(window.location.search).get("invitation");
+    router.push(invitation ? `/accept-invitation/${encodeURIComponent(invitation)}` : "/dashboard");
     router.refresh();
   }
 

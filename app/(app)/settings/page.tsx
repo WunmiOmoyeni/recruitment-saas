@@ -1,12 +1,13 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { db } from "@/lib/db";
-import { canManageSettings } from "@/lib/permissions";
+import { canManageSettings, canManageTeam } from "@/lib/permissions";
 import { requireRecruitment } from "@/lib/tenant";
 import { tenantDb } from "@/lib/tenant-db";
 import { ConfirmSubmit, SubmitButton } from "@/components/confirm-submit";
-import { Avatar, Card, PageHeader, STAGE_STYLE, cx, formatDate, ui } from "@/components/ui";
+import { Card, PageHeader, STAGE_STYLE, cx, formatDate, ui } from "@/components/ui";
 import { addStage, deleteStage, moveStage, renameStage, updateCompanyName } from "./actions";
+import { TeamPanel } from "./team-panel";
 
 export const metadata: Metadata = { title: "Settings" };
 
@@ -15,7 +16,7 @@ export default async function SettingsPage() {
   const isAdmin = canManageSettings(role);
   const tdb = tenantDb(organizationId);
 
-  const [org, stages, members, modules] = await Promise.all([
+  const [org, stages, members, modules, invitations] = await Promise.all([
     db.organization.findUniqueOrThrow({ where: { id: organizationId } }),
     tdb.pipelineStage.findMany({
       orderBy: { position: "asc" },
@@ -27,6 +28,12 @@ export default async function SettingsPage() {
       include: { user: { select: { name: true, email: true } } },
     }),
     tdb.organizationModule.findMany({ include: { module: true } }),
+    // Pending (not accepted, not cancelled, not expired) invitations.
+    db.invitation.findMany({
+      where: { organizationId, status: "pending", expiresAt: { gt: new Date() } },
+      orderBy: { createdAt: "desc" },
+      include: { inviter: { select: { name: true } } },
+    }),
   ]);
 
   return (
@@ -120,24 +127,24 @@ export default async function SettingsPage() {
         )}
       </Card>
 
-      <Card title={`Team (${members.length})`}>
-        <ul className="divide-y divide-navy-50">
-          {members.map((m) => (
-            <li key={m.id} className="flex items-center gap-3 py-3">
-              <Avatar name={m.user.name} size="sm" />
-              <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-navy-900">
-                  {m.user.name} {m.userId === userId && <span className="text-xs text-navy-400">(you)</span>}
-                </p>
-                <p className="truncate text-xs text-navy-400">{m.user.email}</p>
-              </div>
-              <span className={cx("rounded-full px-2.5 py-0.5 text-xs font-semibold capitalize", m.role === "owner" ? "bg-navy-900 text-teal-200" : m.role === "admin" ? "bg-teal-100 text-teal-800" : "bg-navy-50 text-navy-600")}>
-                {m.role}
-              </span>
-            </li>
-          ))}
-        </ul>
-      </Card>
+      <TeamPanel
+        members={members.map((m) => ({ id: m.id, userId: m.userId, name: m.user.name, email: m.user.email, role: m.role }))}
+        // Invitee emails are only sent to the browser for owners and admins.
+        invitations={
+          canManageTeam(role)
+            ? invitations.map((i) => ({
+                id: i.id,
+                email: i.email,
+                role: i.role ?? "member",
+                expiresOn: formatDate(i.expiresAt),
+                invitedBy: i.inviter.name,
+              }))
+            : []
+        }
+        canManage={canManageTeam(role)}
+        isOwner={role === "owner"}
+        currentUserId={userId}
+      />
     </div>
   );
 }

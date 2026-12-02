@@ -9,3 +9,6 @@ export const canManageSettings = (role: string) => role === "owner" || role === 
 
 /** Delete a candidate permanently. Everyone can move candidates and add notes. */
 export const canDeleteApplicants = (role: string) => role === "owner" || role === "admin";
+
+/** Invite, resend, cancel invitations and remove team members. */
+export const canManageTeam = (role: string) => role === "owner" || role === "admin";
